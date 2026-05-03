@@ -1,0 +1,76 @@
+# ─── Python / Backend ──────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+*.spec
+
+# ─── Environment / Secrets ─────────────────────────────────────────────────────
+.env
+*.env
+.env.local
+.env.production
+
+# ─── Database / Logs ───────────────────────────────────────────────────────────
+*.db
+*.sqlite3
+otp_audit.log
+*.log
+
+# ─── ML Model Cache (binary — re-generate locally) ────────────────────────────
+# model.pkl and model_features.pkl are committed intentionally for deployment.
+# Remove the lines below if you do NOT want to track them:
+# model.pkl
+# model_features.pkl
+
+# ─── Flutter / Dart ────────────────────────────────────────────────────────────
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+pubspec.lock
+build/
+*.g.dart
+*.freezed.dart
+doc/api/
+
+# ─── Android ───────────────────────────────────────────────────────────────────
+mobile_app/android/.gradle/
+mobile_app/android/local.properties
+mobile_app/android/key.properties
+mobile_app/android/*.jks
+mobile_app/android/app/debug/
+mobile_app/android/app/release/
+mobile_app/android/app/profile/
+
+# ─── iOS ───────────────────────────────────────────────────────────────────────
+mobile_app/ios/Pods/
+mobile_app/ios/.symlinks/
+mobile_app/ios/Flutter/Flutter.framework
+mobile_app/ios/Flutter/Flutter.podspec
+mobile_app/ios/Runner/GeneratedPluginRegistrant.*
+
+# ─── IDE / Editor ──────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# ─── Scratch / Temp ────────────────────────────────────────────────────────────
+scratch/
+*.tmp
+*.bak
+build_error.txt
+build_error_utf8.txt
+
+# ─── Firebase (contains project credentials — configure per-device) ────────────
+mobile_app/android/app/google-services.json
+mobile_app/ios/Runner/GoogleService-Info.plist

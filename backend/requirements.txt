@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+scikit-learn
+pandas
+joblib
+numpy
+sqlalchemy
+python-dotenv
