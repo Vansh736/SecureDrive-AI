@@ -26,8 +26,8 @@ class _BehaviorInsightsScreenState extends State<BehaviorInsightsScreen> {
 
   Future<void> _loadData() async {
     try {
-      final sessions = await ApiService.fetchAllSessions(widget.username);
-      print("[INSIGHTS] Fetched sessions: ${sessions.length}");
+      final sessions = await BehavioralService.getSessions(widget.username);
+      print("[INSIGHTS] Fetched local sessions: ${sessions.length}");
       if (mounted) {
         setState(() {
           _allSessions = sessions;
@@ -341,9 +341,9 @@ class _BehaviorInsightsScreenState extends State<BehaviorInsightsScreen> {
       ),
       child: Column(
         children: [
-          _buildLegendItem(AppTheme.primaryLight, 'Normal Login Behavior'),
+          _buildLegendItem(AppTheme.primaryLight, 'Normal login ✅'),
           const SizedBox(height: 12),
-          _buildLegendItem(AppTheme.danger, 'Suspicious / OTP Verified'),
+          _buildLegendItem(AppTheme.danger, 'OTP-verified login 🔴'),
         ],
       ),
     );

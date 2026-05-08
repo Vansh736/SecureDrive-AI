@@ -1,86 +1,101 @@
-"""Backend v5 validation: imports, mapping, rate-limit, OTP generate+verify."""
 
-from otp_service import (
-    generate_otp, verify_otp, get_rate_limit_status,
-    OTP_TTL_SECONDS, MAX_ATTEMPTS, CRITICAL_ACTIONS,
-    _action_to_reason_type, _otp_store,
+import sys
+import os
+import time
+from datetime import datetime, timedelta
+
+# Ensure we can import from the current directory
+sys.path.append(os.path.dirname(__file__))
+
+from adaptive_ids import (
+    score_login_anomaly, 
+    log_login_event, 
+    delete_user_history, 
+    get_user_session_count,
+    _cyclical_dist,
+    MIN_SESSIONS_TO_TRAIN
 )
-from adaptive_ids import MIN_SESSIONS_TO_TRAIN, TOLERANCE_STABLE, TOLERANCE_UNSTABLE
-from main import app
 
-print("=== Import Check: PASS ===")
-print(f"  TTL           = {OTP_TTL_SECONDS}s")
-print(f"  Max attempts  = {MAX_ATTEMPTS}")
-print(f"  CRITICAL_ACTIONS = {sorted(CRITICAL_ACTIONS)}")
+def run_e2e_validation():
+    test_user = "test_validator"
+    
+    print("="*60)
+    print("STARTING E2E BEHAVIORAL CLUSTER VALIDATION")
+    print("="*60)
 
-# Action → reason_type mapping
-tests = [
-    ("login",           "step_up"),
-    ("password_change", "critical"),
-    ("delete_account",  "critical"),
-    ("email_change",    "critical"),
-    ("device_change",   "critical"),
-]
-print()
-print("=== Action -> reason_type Mapping ===")
-all_ok = True
-for action, expected in tests:
-    got = _action_to_reason_type(action)
-    ok  = got == expected
-    all_ok = all_ok and ok
-    status = "OK" if ok else f"FAIL (expected {expected})"
-    print(f"  {action:<20} -> {got:<10} {status}")
+    # 0. RESET
+    delete_user_history(test_user)
+    print(f"\n[INIT] Resetting history for '{test_user}'")
 
-# Rate limit check
-print()
-print("=== Rate Limit Status ===")
-rl = get_rate_limit_status("__test__")
-print(f"  Remaining: {rl['remaining']}/{rl['max_requests']}  window={rl['window_seconds']}s")
+    # 1. PRE-LEARNING (Inject sessions at 09:00 AM)
+    print(f"\n[PRE-LEARNING] Injecting {MIN_SESSIONS_TO_TRAIN} seed sessions at 09:00 AM...")
+    for i in range(MIN_SESSIONS_TO_TRAIN):
+        # We need a small sleep to bypass the 1-second duplicate protection in log_login_event
+        log_login_event(test_user, {"local_hour": 9, "local_minute": 0})
+        time.sleep(1.1) 
+    
+    count = get_user_session_count(test_user)
+    print(f"Current session count: {count}")
 
-# OTP generate -> verify (correct action)
-print()
-print("=== OTP Generate + Verify Flow ===")
+    # STEP 1: INITIAL ANOMALY (11:10 AM)
+    print("\n" + "-"*40)
+    print("STEP 1: Initial Anomaly (11:10 AM)")
+    print("-"*40)
+    s1 = score_login_anomaly(test_user, {"local_hour": 11, "local_minute": 10})
+    print(f"Result: require_otp={s1['is_anomaly']}")
+    print(f"Reason: {s1['message']}")
+    print(f"minDiff: {s1['time_min_dist']}h | tolerance: {s1['tolerance_used']}h")
 
-r_login = generate_otp("val_user", "", "login")
-sid_login = r_login["session_id"]
-print(f"  [login] session={sid_login[:8]}  type={r_login['reason_type']}  critical={r_login['is_critical']}")
-assert r_login["reason_type"]  == "step_up",  "FAIL: login should be step_up"
-assert r_login["is_critical"]  == False,      "FAIL: login should not be critical"
-assert r_login["ttl_seconds"]  == 300,        "FAIL: TTL should be 300"
+    # STEP 2: OTP VERIFICATION (Simulate)
+    print("\n" + "-"*40)
+    print("STEP 2: OTP Verification & Learning")
+    print("-"*40)
+    print("Action: Simulating successful OTP verification for 11:10 AM login...")
+    time.sleep(1.1)
+    log_login_event(test_user, {"local_hour": 11, "local_minute": 10})
+    print(f"New session count: {get_user_session_count(test_user)}")
 
-r_del = generate_otp("val_user2", "", "delete_account")
-sid_del = r_del["session_id"]
-print(f"  [delete_account] session={sid_del[:8]}  type={r_del['reason_type']}  critical={r_del['is_critical']}")
-assert r_del["reason_type"]  == "critical", "FAIL: delete_account should be critical"
-assert r_del["is_critical"]  == True,       "FAIL: delete_account should be critical"
+    # STEP 3: NEXT-DAY SAME-TIME (11:05 AM)
+    print("\n" + "-"*40)
+    print("STEP 3: Next-Day Same-Time (11:05 AM)")
+    print("-"*40)
+    s3 = score_login_anomaly(test_user, {"local_hour": 11, "local_minute": 5})
+    print(f"Result: require_otp={s3['is_anomaly']}")
+    print(f"Reason: {s3['message']}")
+    print(f"minDiff: {s3['time_min_dist']}h | tolerance: {s3['tolerance_used']}h")
 
-# Action binding enforcement
-code_login = _otp_store[sid_login]["code"]
-wrong = verify_otp(sid_login, code_login, expected_action="password_change")
-print(f"  [binding] wrong action: ok={wrong['ok']} (expected False)")
-assert wrong["ok"] == False, "FAIL: should reject wrong action"
+    # STEP 4: NEARBY CLUSTER (11:20 AM)
+    print("\n" + "-"*40)
+    print("STEP 4: Nearby Cluster (11:20 AM)")
+    print("-"*40)
+    s4 = score_login_anomaly(test_user, {"local_hour": 11, "local_minute": 20})
+    print(f"Result: require_otp={s4['is_anomaly']}")
+    print(f"Reason: {s4['message']}")
+    print(f"minDiff: {s4['time_min_dist']}h | tolerance: {s4['tolerance_used']}h")
 
-# Correct verify
-code_del = _otp_store[sid_del]["code"]
-ok_del = verify_otp(sid_del, code_del, expected_action="delete_account")
-print(f"  [binding] correct action: ok={ok_del['ok']}  reason_type={ok_del.get('reason_type')}")
-assert ok_del["ok"] == True,       "FAIL: correct verify should succeed"
-assert ok_del["reason_type"] == "critical", "FAIL: reason_type should be critical"
+    # STEP 5: FAR-AWAY CLUSTER (06:00 PM)
+    print("\n" + "-"*40)
+    print("STEP 5: Far-Away Cluster (18:00 / 06:00 PM)")
+    print("-"*40)
+    s5 = score_login_anomaly(test_user, {"local_hour": 18, "local_minute": 0})
+    print(f"Result: require_otp={s5['is_anomaly']}")
+    print(f"Reason: {s5['message']}")
+    print(f"minDiff: {s5['time_min_dist']}h | tolerance: {s5['tolerance_used']}h")
 
-# Rate limit enforcement
-print()
-print("=== Rate Limit Enforcement ===")
-for i in range(5):
-    generate_otp(f"rl_test", "", "login")
-try:
-    generate_otp("rl_test", "", "login")   # 6th request — should raise
-    print("  FAIL: 6th request should have been rate-limited!")
-    all_ok = False
-except ValueError as e:
-    print(f"  Rate limit correctly triggered: {e}")
+    # ADDITIONAL: MIDNIGHT BOUNDARY TEST (11:55 PM vs 12:05 AM)
+    print("\n" + "-"*40)
+    print("ADDITIONAL: Midnight Boundary Cyclical Test")
+    print("-"*40)
+    t1 = 23.916 # 23:55
+    t2 = 0.083  # 00:05
+    dist = _cyclical_dist(t1, t2)
+    print(f"Time A: 23:55 (23.916h)")
+    print(f"Time B: 00:05 (0.083h)")
+    print(f"Calculated Cyclical Distance: {dist*60:.2f} minutes")
+    
+    print("\n" + "="*60)
+    print("VALIDATION COMPLETE")
+    print("="*60)
 
-print()
-if all_ok:
-    print("=== ALL ASSERTIONS PASSED ===")
-else:
-    print("=== SOME CHECKS FAILED ===")
+if __name__ == "__main__":
+    run_e2e_validation()

@@ -13,7 +13,7 @@ import 'behavioral_service.dart';
 import 'firebase_service.dart';
 
 class ApiService {
-  static String backendIp = '192.168.1.100'; // Change via the ⚙️ settings in the login screen
+  static String backendIp = '172.24.50.115'; // Change via the ⚙️ settings in the login screen
   static String get baseUrl  => 'http://$backendIp:8002';
   static String get rfApiUrl => '$baseUrl/predict';
 
